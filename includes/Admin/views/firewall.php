@@ -16,6 +16,7 @@ defined( 'ABSPATH' ) || exit;
 $wg_status   = WafInstaller::status();
 $wg_server   = WafInstaller::detectServer();
 $wg_rules    = WafConfig::rules();
+$wg_feed     = \WordGate\Waf\FeedSnapshot::read( WORDGATE_DATA_DIR );
 $wg_disabled = array_map( 'intval', (array) Settings::get( 'disabled_rules' ) );
 $wg_servers  = array(
 	'apache-mod_php' => __( 'Apache + mod_php (.htaccess)', 'wordgate' ),
@@ -26,6 +27,7 @@ $wg_servers  = array(
 ?>
 <div class="wg-panel">
 	<h2><?php esc_html_e( 'Protection level', 'wordgate' ); ?></h2>
+	<p><?php echo esc_html( sprintf( __( 'Security feed last updated: %s', 'wordgate' ), $wg_feed ? wp_date( DATE_RFC2822, $wg_feed['installed_at'] ) : __( 'No signed updates installed', 'wordgate' ) ) ); ?></p>
 	<?php if ( 'extended' === $wg_status['mode'] ) : ?>
 		<p class="wg-ok"><span class="dashicons dashicons-yes-alt"></span> <strong><?php esc_html_e( 'Extended protection is active.', 'wordgate' ); ?></strong> <?php esc_html_e( 'The firewall runs before WordPress and before any PHP file — including vulnerable plugin files attacked directly.', 'wordgate' ); ?></p>
 		<a class="button" href="<?php echo esc_url( Admin::actionUrl( 'waf', array( 'op' => 'remove_extended' ) ) ); ?>"><?php esc_html_e( 'Switch back to basic protection', 'wordgate' ); ?></a>

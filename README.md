@@ -1,6 +1,6 @@
 # WordGate
 
-**Open-source security for WordPress.** A web application firewall, a malware and integrity scanner, brute-force protection, and two-factor authentication in one GPL plugin. There are no paid tiers, no account to create, and no phone-home.
+**Open-source security for WordPress.** A web application firewall, a malware and integrity scanner, brute-force protection, and two-factor authentication in one GPL plugin. There are no paid tiers, no account to create, and no telemetry.
 
 WordGate covers the same core jobs as commercial WordPress security suites: it blocks attacks before WordPress loads, finds compromised files, and stops account takeover. Every rule, signature, and line of code is public, so you can audit it and improve it.
 
@@ -40,7 +40,9 @@ Toggles to disable XML-RPC (fully, or just logins), block `?author=N` username d
 
 ### Operations
 - Dashboard, activity log with filters, email alerts (rate-limited), and a [WP-CLI](#wp-cli) interface for everything.
-- No external services are required. WordPress.org (checksums) and WPVulnerability (optional) are the only outbound calls.
+- WordPress.org provides checksums and WPVulnerability provides optional vulnerability data. On hosts with sodium, WordGate checks GitHub daily for signed firewall rules and scanner signatures. Set `WORDGATE_DISABLE_FEED` to `true` in `wp-config.php` to disable feed requests.
+
+Maintainers publish from `main` with the **Publish security feed** GitHub Actions workflow. Bump the definition revision in the corresponding build script whenever you change rules or signatures. The workflow tests the definitions before signing with the `WORDGATE_FEED_SEED` secret in the `security-feed` environment. Its public key ships with the plugin, so coordinate a plugin release before rotating the key.
 
 ---
 
@@ -85,6 +87,7 @@ wp wordgate block 198.51.100.7 --login-only
 wp wordgate unblock 203.0.113.0/24
 wp wordgate blocks
 wp wordgate waf status                 # mode, protection level, rules, blocks
+wp wordgate rules update               # fetch and verify a signed security feed
 wp wordgate waf learning               # enable | learning | disable
 wp wordgate waf install-extended --server=user-ini
 wp wordgate 2fa status

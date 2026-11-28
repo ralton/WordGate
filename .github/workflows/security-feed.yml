@@ -1,0 +1,48 @@
+name: Publish security feed
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wordgate-security-feed
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: security-feed
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: sodium
+          coverage: none
+      - name: Sign and publish the verified snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORDGATE_FEED_SEED: ${{ secrets.WORDGATE_FEED_SEED }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          python3 tools/build-rules.py
+          python3 tools/build-signatures.py
+          php tools/sign-feed.php "$GITHUB_RUN_NUMBER" wordgate-feed.json
+          if gh release view security-feed --json isDraft >/dev/null 2>&1; then
+            gh release upload security-feed wordgate-feed.json --clobber
+          else
+            gh release create security-feed wordgate-feed.json --target "$GITHUB_SHA" \
+              --title "WordGate security feed" --notes "Signed firewall rules and scanner signatures." --latest=false
+          fi
