@@ -405,6 +405,12 @@ final class Storage {
 	 * @return Rule[]
 	 */
 	public function loadRules( $bundledFile ) {
+		$feed = FeedSnapshot::read( $this->dir );
+		if ( null !== $feed && FeedSnapshot::covers( $feed, $bundledFile, 'rules_version' ) ) {
+			return array_map( static function ( $def ) {
+				return new Rule( $def );
+			}, $feed['rules'] );
+		}
 		$source = file_exists( $this->dir . '/rules.json' ) ? $this->dir . '/rules.json' : $bundledFile;
 		$cache  = $this->dir . '/rules.php';
 		$defs   = null;

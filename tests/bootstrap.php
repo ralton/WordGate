@@ -13,7 +13,7 @@ if ( ! is_dir( $wordgateTestDir ) ) {
 define( 'WORDGATE_DATA_DIR', $wordgateTestDir );
 define( 'WORDGATE_TEST_DATA_DIR', $wordgateTestDir );
 
-foreach ( array( 'IpUtil', 'Request', 'Transforms', 'Rule', 'Storage', 'Response', 'Engine' ) as $class ) {
+foreach ( array( 'IpUtil', 'Request', 'Transforms', 'Rule', 'FeedSnapshot', 'Storage', 'Response', 'Engine' ) as $class ) {
 	require_once __DIR__ . '/../waf/src/' . $class . '.php';
 }
 require_once __DIR__ . '/../includes/Login/Totp.php';
@@ -24,6 +24,7 @@ require_once __DIR__ . '/../includes/TamperMonitor.php';
 require_once __DIR__ . '/../includes/Scanner/AdminAudit.php';
 require_once __DIR__ . '/../includes/Scanner/DatabaseAudit.php';
 require_once __DIR__ . '/../includes/Scanner/Signatures.php';
+require_once __DIR__ . '/../includes/Firewall/SecurityFeed.php';
 require_once __DIR__ . '/../includes/Scanner/Vulnerabilities.php';
 
 // Minimal stand-ins for the few WordPress helpers the pure classes use.
