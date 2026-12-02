@@ -405,6 +405,20 @@ final class Storage {
 	 * @return Rule[]
 	 */
 	public function loadRules( $bundledFile ) {
+		$feed = FeedSnapshot::read( $this->dir );
+		if ( null !== $feed && FeedSnapshot::covers( $feed, $bundledFile, 'rules_version' ) ) {
+			$defs = array_column( $feed['rules'], null, 'id' );
+			$bundled = is_file( $bundledFile ) ? json_decode( (string) file_get_contents( $bundledFile ), true ) : null;
+			// Schema 1 carries regex rules. Tokenizer rules come from the installed plugin.
+			foreach ( $bundled['rules'] ?? array() as $def ) {
+				if ( 'sqli' === ( $def['type'] ?? null ) ) {
+					$defs[ $def['id'] ] = $def;
+				}
+			}
+			return array_values( array_map( static function ( $def ) {
+				return new Rule( $def );
+			}, $defs ) );
+		}
 		$source = file_exists( $this->dir . '/rules.json' ) ? $this->dir . '/rules.json' : $bundledFile;
 		$cache  = $this->dir . '/rules.php';
 		$defs   = null;

@@ -1104,18 +1104,26 @@ final class ScanRunner {
 
 	private static function signatures() {
 		if ( null === self::$signatures ) {
-			$custom           = WORDGATE_DATA_DIR . '/signatures.json';
-			self::$signatures = Signatures::fromFile( file_exists( $custom ) ? $custom : WORDGATE_DIR . '/includes/Scanner/signatures.json' );
+			self::$signatures = self::loadSignatures( 'signatures' );
 		}
 		return self::$signatures;
 	}
 
 	private static function contentSignatures() {
 		if ( null === self::$contentSignatures ) {
-			$custom                  = WORDGATE_DATA_DIR . '/signatures.json';
-			self::$contentSignatures = Signatures::fromFile( file_exists( $custom ) ? $custom : WORDGATE_DIR . '/includes/Scanner/signatures.json', 'content_signatures' );
+			self::$contentSignatures = self::loadSignatures( 'content_signatures' );
 		}
 		return self::$contentSignatures;
+	}
+
+	private static function loadSignatures( $key ) {
+		$bundled = WORDGATE_DIR . '/includes/Scanner/signatures.json';
+		$feed    = \WordGate\Waf\FeedSnapshot::read( WORDGATE_DATA_DIR );
+		if ( null !== $feed && \WordGate\Waf\FeedSnapshot::covers( $feed, $bundled, 'signatures_version' ) ) {
+			return new Signatures( $feed[ $key ] );
+		}
+		$custom = WORDGATE_DATA_DIR . '/signatures.json';
+		return Signatures::fromFile( file_exists( $custom ) ? $custom : $bundled, $key );
 	}
 
 	public static function isExecutable( $path ) {

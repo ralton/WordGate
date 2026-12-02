@@ -31,6 +31,7 @@ final class Plugin {
 		Login\AdminCookie::register();
 		Hardening\Hardening::register();
 		Firewall\NotFoundLimiter::register();
+		add_action( 'wordgate_daily', array( Firewall\SecurityFeed::class, 'scheduled' ), 5 );
 		Scanner\ScanRunner::register();
 		Log\EventLog::register();
 		Notifications::register();

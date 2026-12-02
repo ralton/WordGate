@@ -239,6 +239,25 @@ final class Command {
 	}
 
 	/**
+	 * Download and verify the signed firewall rules and scanner signatures.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <update>
+	 * : Check for a newer signed feed.
+	 */
+	public function rules( $args ) {
+		if ( array( 'update' ) !== $args ) {
+			WP_CLI::error( 'Usage: wp wordgate rules update' );
+		}
+		$result = \WordGate\Firewall\SecurityFeed::update();
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		WP_CLI::success( $result ? 'Security feed updated.' : 'Security feed is already current.' );
+	}
+
+	/**
 	 * Manage two-factor authentication.
 	 *
 	 * ## OPTIONS

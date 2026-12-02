@@ -34,6 +34,7 @@ require_once __DIR__ . '/src/Request.php';
 require_once __DIR__ . '/src/Transforms.php';
 require_once __DIR__ . '/src/SqliTokenizer.php';
 require_once __DIR__ . '/src/Rule.php';
+require_once __DIR__ . '/src/FeedSnapshot.php';
 require_once __DIR__ . '/src/Storage.php';
 require_once __DIR__ . '/src/Response.php';
 require_once __DIR__ . '/src/Engine.php';

@@ -36,6 +36,7 @@ $wg_types  = array(
 	'tamper_deactivated'     => __( 'Plugin deactivated', 'wordgate' ),
 	'tamper_waf_disabled'    => __( 'Firewall disabled', 'wordgate' ),
 	'scan_finished'          => __( 'Scans', 'wordgate' ),
+	'feed_update_failed'     => __( 'Security feed update failures', 'wordgate' ),
 );
 $wg_pages = (int) ceil( $wg_result['total'] / 50 );
 ?>
