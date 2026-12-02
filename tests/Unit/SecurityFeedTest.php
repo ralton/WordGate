@@ -47,6 +47,11 @@ final class SecurityFeedTest extends TestCase {
 			'rules' => array( array( 'id' => 456, 'name' => 'New bundled rule', 'pattern' => 'sample' ) ),
 		) ) );
 		$this->assertSame( 456, ( new Storage( $dir ) )->loadRules( $bundled )[0]->id );
+		file_put_contents( $bundled, json_encode( array(
+			'version' => $data['rules_version'],
+			'rules' => array( array( 'id' => 1006, 'name' => 'Tokenizer', 'type' => 'sqli' ) ),
+		) ) );
+		$this->assertSame( array( 123, 1006 ), array_column( ( new Storage( $dir ) )->loadRules( $bundled ), 'id' ) );
 
 		$older = array_replace( $data, array( 'version' => 1 ) );
 		$newer = array_replace( $data, array( 'version' => 3 ) );

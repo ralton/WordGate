@@ -33,7 +33,10 @@ $payload = json_encode(
 		'version' => $version,
 		'rules_version' => $rules['version'],
 		'signatures_version' => $sigs['version'],
-		'rules' => $rules['rules'],
+		// Schema 1 clients can only load regex rules. The plugin bundles tokenizer rules.
+		'rules' => array_values( array_filter( $rules['rules'], static function ( $rule ) {
+			return 'sqli' !== ( $rule['type'] ?? 'regex' );
+		} ) ),
 		'signatures' => $sigs['signatures'],
 		'content_signatures' => $sigs['content_signatures'],
 	),
