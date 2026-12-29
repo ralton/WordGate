@@ -109,7 +109,6 @@ $wg_servers  = array(
 			),
 			__( 'Use learning mode for a few days on complex sites to spot false positives, then allowlist them below. IP blocks are enforced in every mode except Disabled.', 'wordgate' )
 		);
-		<?php
 		$wg_proxy_diag = \WordGate\Firewall\ProxyDetector::diagnose( false );
 		if ( 'warning' === $wg_proxy_diag['status'] ) :
 			?>
