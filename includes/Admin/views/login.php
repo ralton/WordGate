@@ -37,6 +37,7 @@ $wg_users = get_users(
 		<?php
 		Admin::roles( 'tfa_required_roles', __( 'Require 2FA for', 'wordgate' ), __( 'Users with these roles are asked to set up 2FA. After the grace period they can only access their profile until they do. Users always set up 2FA themselves from their profile page.', 'wordgate' ) );
 		Admin::number( 'tfa_grace_days', __( 'Grace period', 'wordgate' ), '', __( 'days', 'wordgate' ) );
+		Admin::number( 'tfa_remember_days', __( 'Remember device duration', 'wordgate' ), __( 'Lets users skip 2FA on a trusted browser using a signed HttpOnly cookie. Password changes invalidate all remembered devices. 0 disables.', 'wordgate' ), __( 'days', 'wordgate' ) );
 		?>
 	</table>
 	<h2><?php esc_html_e( 'Breached & common passwords', 'wordgate' ); ?></h2>

@@ -101,6 +101,19 @@
 		} );
 	} );
 
+	on( 'wordgate-2fa-forget-devices', function () {
+		var password = currentPassword();
+		if ( WordGate2FA.isSelf && ! password ) {
+			return say( WordGate2FA.i18n.passwordMissing, true );
+		}
+		post( 'wordgate_2fa_forget_devices', { password: password } ).then( function ( res ) {
+			if ( ! res.success ) {
+				return say( ( res.data && res.data.message ) || WordGate2FA.i18n.error, true );
+			}
+			say( WordGate2FA.i18n.devicesCleared );
+		} );
+	} );
+
 	// Keep the profile form's Enter key from submitting while typing a code.
 	var input = document.getElementById( 'wordgate-2fa-code' );
 	if ( input ) {

@@ -23,13 +23,15 @@ use WordGate\Settings;
 
 final class TwoFactor {
 
-	const META          = 'wordgate_2fa';
-	const PENDING_META  = 'wordgate_2fa_pending';
-	const GRACE_META    = 'wordgate_2fa_grace_start';
-	const TOKEN_COOKIE  = 'wordgate_2fa_token';
-	const TOKEN_TTL     = 600;
-	const MAX_ATTEMPTS  = 5;
-	const RECOVERY_CODES = 10;
+	const META               = 'wordgate_2fa';
+	const PENDING_META       = 'wordgate_2fa_pending';
+	const GRACE_META         = 'wordgate_2fa_grace_start';
+	const DEVICE_EPOCH_META  = 'wordgate_2fa_device_epoch';
+	const DEVICE_COOKIE      = 'wordgate_2fa_device';
+	const TOKEN_COOKIE       = 'wordgate_2fa_token';
+	const TOKEN_TTL          = 600;
+	const MAX_ATTEMPTS       = 5;
+	const RECOVERY_CODES     = 10;
 
 	/** @var bool Set while we complete a login ourselves, so wp_login is not intercepted twice. */
 	private static $completing = false;
@@ -52,6 +54,9 @@ final class TwoFactor {
 		add_action( 'wp_ajax_wordgate_2fa_enable', array( __CLASS__, 'ajaxEnable' ) );
 		add_action( 'wp_ajax_wordgate_2fa_disable', array( __CLASS__, 'ajaxDisable' ) );
 		add_action( 'wp_ajax_wordgate_2fa_recovery', array( __CLASS__, 'ajaxRegenerateRecovery' ) );
+		add_action( 'wp_ajax_wordgate_2fa_forget_devices', array( __CLASS__, 'ajaxForgetDevices' ) );
+		add_action( 'after_password_reset', array( __CLASS__, 'forgetDevicesForUser' ) );
+		add_action( 'profile_update', array( __CLASS__, 'onProfilePasswordChange' ), 10, 2 );
 
 		add_action( 'admin_notices', array( __CLASS__, 'enforcementNotice' ) );
 		add_action( 'admin_init', array( __CLASS__, 'enforce' ), 1 );
@@ -63,7 +68,130 @@ final class TwoFactor {
 	 * before any auth or bypass cookies may be emitted.
 	 */
 	public static function isIntercepting( $user_id ) {
-		return ! self::$completing && self::isEnabled( (int) $user_id );
+		if ( self::$completing || ! self::isEnabled( (int) $user_id ) ) {
+			return false;
+		}
+		$user = get_userdata( (int) $user_id );
+		if ( $user && self::hasValidDeviceCookie( $user ) ) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Build a signed, revocable remember-device token bound to user ID, password
+	 * hash fragment, device epoch, and expiry. No WordPress dependency.
+	 */
+	public static function makeDeviceToken( $user_id, $user_pass, $epoch, $expires, $secret ) {
+		$passFrag = substr( hash( 'sha256', (string) $user_pass ), 0, 16 );
+		$payload  = (int) $user_id . '|' . (int) $epoch . '|' . (int) $expires;
+		$mac      = hash_hmac( 'sha256', $payload . '|' . $passFrag, (string) $secret );
+		return $payload . '|' . $mac;
+	}
+
+	/**
+	 * Verify a remember-device token. Returns false if expired, forged, wrong user,
+	 * wrong epoch, or password changed. No WordPress dependency.
+	 */
+	public static function verifyDeviceToken( $token, $user_id, $user_pass, $epoch, $secret, $now = null ) {
+		if ( '' === (string) $secret || '' === (string) $token ) {
+			return false;
+		}
+		$parts = explode( '|', (string) $token );
+		if ( 4 !== count( $parts ) ) {
+			return false;
+		}
+		$now = null === $now ? time() : (int) $now;
+		if ( (int) $parts[0] !== (int) $user_id || (int) $parts[1] !== (int) $epoch || (int) $parts[2] < $now ) {
+			return false;
+		}
+		$expected = self::makeDeviceToken( $user_id, $user_pass, $epoch, (int) $parts[2], $secret );
+		return hash_equals( $expected, (string) $token );
+	}
+
+	private static function deviceEpoch( $user_id ) {
+		return (int) get_user_meta( (int) $user_id, self::DEVICE_EPOCH_META, true );
+	}
+
+	public static function forgetDevices( $user_id ) {
+		update_user_meta( (int) $user_id, self::DEVICE_EPOCH_META, self::deviceEpoch( $user_id ) + 1 );
+		if ( get_current_user_id() === (int) $user_id && ! headers_sent() ) {
+			self::clearDeviceCookie();
+		}
+	}
+
+	public static function forgetDevicesForUser( $user ) {
+		if ( $user instanceof \WP_User ) {
+			self::forgetDevices( $user->ID );
+		}
+	}
+
+	public static function onProfilePasswordChange( $user_id, $old_user_data ) {
+		$new = get_userdata( (int) $user_id );
+		if ( $new && $old_user_data && $new->user_pass !== $old_user_data->user_pass ) {
+			self::forgetDevices( $user_id );
+		}
+	}
+
+	private static function hasValidDeviceCookie( \WP_User $user ) {
+		$days = (int) Settings::get( 'tfa_remember_days' );
+		if ( $days <= 0 || empty( $_COOKIE[ self::DEVICE_COOKIE ] ) || ! is_string( $_COOKIE[ self::DEVICE_COOKIE ] ) ) {
+			return false;
+		}
+		$token = sanitize_text_field( wp_unslash( $_COOKIE[ self::DEVICE_COOKIE ] ) );
+		return self::verifyDeviceToken(
+			$token,
+			$user->ID,
+			$user->user_pass,
+			self::deviceEpoch( $user->ID ),
+			\WordGate\Firewall\WafConfig::secret()
+		);
+	}
+
+	private static function setDeviceCookie( \WP_User $user, $days ) {
+		if ( $days <= 0 || headers_sent() ) {
+			return;
+		}
+		$expires = time() + (int) $days * DAY_IN_SECONDS;
+		$token   = self::makeDeviceToken(
+			$user->ID,
+			$user->user_pass,
+			self::deviceEpoch( $user->ID ),
+			$expires,
+			\WordGate\Firewall\WafConfig::secret()
+		);
+		setcookie(
+			self::DEVICE_COOKIE,
+			$token,
+			array(
+				'expires'  => $expires,
+				'path'     => '/',
+				'domain'   => COOKIE_DOMAIN,
+				'secure'   => is_ssl(),
+				'httponly' => true,
+				'samesite' => 'Lax',
+			)
+		);
+		$_COOKIE[ self::DEVICE_COOKIE ] = $token;
+	}
+
+	private static function clearDeviceCookie() {
+		if ( headers_sent() ) {
+			return;
+		}
+		setcookie(
+			self::DEVICE_COOKIE,
+			'',
+			array(
+				'expires'  => time() - YEAR_IN_SECONDS,
+				'path'     => '/',
+				'domain'   => COOKIE_DOMAIN,
+				'secure'   => is_ssl(),
+				'httponly' => true,
+				'samesite' => 'Lax',
+			)
+		);
+		unset( $_COOKIE[ self::DEVICE_COOKIE ] );
 	}
 
 	/**
@@ -173,6 +301,18 @@ final class TwoFactor {
 	 */
 	public static function intercept( $user_login, $user ) {
 		if ( self::$completing || ! ( $user instanceof \WP_User ) || ! self::isEnabled( $user->ID ) ) {
+			return;
+		}
+		if ( self::hasValidDeviceCookie( $user ) ) {
+			EventLog::add(
+				'2fa_remembered',
+				Plugin::clientIp(),
+				array(
+					'user_login' => $user->user_login,
+					'reason'     => 'Skipped 2FA on remembered device',
+				),
+				'info'
+			);
 			return;
 		}
 
@@ -287,6 +427,9 @@ final class TwoFactor {
 
 					self::$completing = true;
 					wp_set_auth_cookie( $user->ID, (bool) $state['remember'] );
+					if ( ! empty( $_POST['wordgate_remember_device'] ) && (int) Settings::get( 'tfa_remember_days' ) > 0 ) {
+						self::setDeviceCookie( $user, (int) Settings::get( 'tfa_remember_days' ) );
+					}
 					do_action( 'wp_login', $user->user_login, $user ); // Let other plugins see the completed login.
 					self::$completing = false;
 
@@ -321,6 +464,18 @@ final class TwoFactor {
 				<input type="text" name="wordgate_code" id="wordgate_code" class="input" value="" size="20" inputmode="numeric" autocomplete="one-time-code" autofocus required />
 			</p>
 			<input type="hidden" name="wg_csrf" value="<?php echo esc_attr( $state['csrf'] ); ?>" />
+			<?php $remember_days = (int) Settings::get( 'tfa_remember_days' ); ?>
+			<?php if ( $remember_days > 0 ) : ?>
+				<p class="forgetmenot">
+					<label for="wordgate_remember_device">
+						<input name="wordgate_remember_device" type="checkbox" id="wordgate_remember_device" value="1" />
+						<?php
+						/* translators: %d: number of days */
+						echo esc_html( sprintf( _n( 'Remember this device for %d day', 'Remember this device for %d days', $remember_days, 'wordgate' ), $remember_days ) );
+						?>
+					</label>
+				</p>
+			<?php endif; ?>
 			<p class="submit">
 				<input type="submit" class="button button-primary button-large" value="<?php esc_attr_e( 'Verify', 'wordgate' ); ?>" />
 			</p>
@@ -460,6 +615,7 @@ final class TwoFactor {
 					'enabled'         => __( '✓ Two-factor authentication is on.', 'wordgate' ),
 					'error'           => __( 'Something went wrong. Please try again.', 'wordgate' ),
 					'passwordMissing' => __( 'Enter your current password to confirm this change.', 'wordgate' ),
+					'devicesCleared'  => __( 'All remembered devices have been forgotten.', 'wordgate' ),
 				),
 			)
 		);
@@ -483,6 +639,9 @@ final class TwoFactor {
 				<p>
 					<?php if ( $is_self ) : ?>
 						<button type="button" class="button" id="wordgate-2fa-recovery"><?php esc_html_e( 'Generate new recovery codes', 'wordgate' ); ?></button>
+					<?php endif; ?>
+					<?php if ( (int) Settings::get( 'tfa_remember_days' ) > 0 ) : ?>
+						<button type="button" class="button" id="wordgate-2fa-forget-devices"><?php esc_html_e( 'Forget all remembered devices', 'wordgate' ); ?></button>
 					<?php endif; ?>
 					<?php if ( ! $is_self || ! $required ) : ?>
 						<button type="button" class="button" id="wordgate-2fa-disable"><?php esc_html_e( 'Turn off', 'wordgate' ); ?></button>
@@ -599,5 +758,25 @@ final class TwoFactor {
 		}
 		self::verifyCurrentPassword( $user_id );
 		wp_send_json_success( array( 'codes' => self::generateRecoveryCodes( $user_id ) ) );
+	}
+
+	public static function ajaxForgetDevices() {
+		$user_id = self::ajaxGuard( false );
+		$is_self = get_current_user_id() === $user_id;
+		if ( $is_self ) {
+			self::verifyCurrentPassword( $user_id );
+		}
+		self::forgetDevices( $user_id );
+		$target = get_userdata( $user_id );
+		EventLog::add(
+			'2fa_devices_cleared',
+			Plugin::clientIp(),
+			array(
+				'user_login' => $target ? $target->user_login : '',
+				'reason'     => $is_self ? 'By user' : 'By ' . wp_get_current_user()->user_login,
+			),
+			'info'
+		);
+		wp_send_json_success();
 	}
 }

@@ -41,6 +41,7 @@ final class Settings {
 			'generic_login_errors'       => true,
 			'tfa_required_roles'         => array(),
 			'tfa_grace_days'             => 7,
+			'tfa_remember_days'          => 30,
 			'pw_guard_enabled'           => true,
 			'pw_hibp_enabled'            => true,
 			'pw_enforce_roles'           => array( 'administrator' ),
@@ -52,6 +53,8 @@ final class Settings {
 			'hide_wp_version'            => true,
 			'disable_file_editor'        => false,
 			'disable_uploads_php'        => false,
+			'block_admin_reg'            => true,
+			'disable_app_passwords'      => 'off', // off | non_admins | all.
 			'security_headers'           => false,
 
 			// Scanner.
@@ -133,7 +136,8 @@ final class Settings {
 			'rate_limit_action' => array( 'throttle', 'block' ),
 			'xmlrpc'            => array( 'on', 'no_auth', 'off' ),
 			'scan_schedule'     => array( 'daily', 'weekly', 'off' ),
-			'ip_source'         => array( 'REMOTE_ADDR', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_CF_CONNECTING_IP', 'HTTP_TRUE_CLIENT_IP' ),
+			'disable_app_passwords' => array( 'off', 'non_admins', 'all' ),
+			'ip_source'         => array( 'REMOTE_ADDR', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_CF_CONNECTING_IP', 'HTTP_TRUE_CLIENT_IP', 'HTTP_X_SUCURI_CLIENTIP', 'HTTP_FASTLY_CLIENT_IP' ),
 		);
 		foreach ( $enums as $key => $allowed ) {
 			if ( isset( $out[ $key ] ) && ! in_array( $out[ $key ], $allowed, true ) ) {

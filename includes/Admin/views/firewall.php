@@ -109,19 +109,49 @@ $wg_servers  = array(
 			),
 			__( 'Use learning mode for a few days on complex sites to spot false positives, then allowlist them below. IP blocks are enforced in every mode except Disabled.', 'wordgate' )
 		);
+		$wg_proxy_diag = \WordGate\Firewall\ProxyDetector::diagnose( false );
+		if ( 'warning' === $wg_proxy_diag['status'] ) :
+			?>
+			<tr><td colspan="2">
+				<div class="notice notice-warning inline" style="margin:0"><p>
+					<strong><?php esc_html_e( 'IP detection check:', 'wordgate' ); ?></strong>
+					<?php echo esc_html( $wg_proxy_diag['message'] ); ?>
+					<?php if ( ! empty( $wg_proxy_diag['preset'] ) ) : ?>
+						<?php $wg_preset_info = \WordGate\Firewall\ProxyDetector::presets()[ $wg_proxy_diag['preset'] ]; ?>
+						<a class="button button-small" href="<?php echo esc_url( Admin::actionUrl( 'waf', array( 'op' => 'apply_proxy_preset', 'preset' => $wg_proxy_diag['preset'] ) ) ); ?>">
+							<?php
+							/* translators: %s: CDN name */
+							echo esc_html( sprintf( __( 'Apply %s preset', 'wordgate' ), $wg_preset_info['label'] ) );
+							?>
+						</a>
+					<?php endif; ?>
+				</p></div>
+			</td></tr>
+		<?php endif; ?>
+		<?php
 		Admin::select(
 			'ip_source',
 			__( 'Client IP comes from', 'wordgate' ),
 			array(
-				'REMOTE_ADDR'           => 'REMOTE_ADDR ' . __( '(direct connection — default)', 'wordgate' ),
-				'HTTP_X_FORWARDED_FOR'  => 'X-Forwarded-For',
-				'HTTP_X_REAL_IP'        => 'X-Real-IP',
-				'HTTP_CF_CONNECTING_IP' => 'CF-Connecting-IP (Cloudflare)',
-				'HTTP_TRUE_CLIENT_IP'   => 'True-Client-IP',
+				'REMOTE_ADDR'            => 'REMOTE_ADDR ' . __( '(direct connection — default)', 'wordgate' ),
+				'HTTP_X_FORWARDED_FOR'   => 'X-Forwarded-For',
+				'HTTP_X_REAL_IP'         => 'X-Real-IP',
+				'HTTP_CF_CONNECTING_IP'  => 'CF-Connecting-IP (Cloudflare)',
+				'HTTP_TRUE_CLIENT_IP'    => 'True-Client-IP',
+				'HTTP_X_SUCURI_CLIENTIP' => 'X-Sucuri-ClientIP (Sucuri)',
+				'HTTP_FASTLY_CLIENT_IP'  => 'Fastly-Client-IP (Fastly)',
 			),
 			sprintf( __( 'Your IP as WordGate sees it: %s. Only change this if your site is behind a proxy or CDN, and list the proxy addresses below — otherwise attackers could fake their IP.', 'wordgate' ), '<code>' . esc_html( Plugin::clientIp() ) . '</code>' )
 		);
 		Admin::textarea( 'trusted_proxies', __( 'Trusted proxy IPs', 'wordgate' ), __( 'One IP or CIDR range per line. The header above is only trusted when the request comes from one of these.', 'wordgate' ), "173.245.48.0/20\n103.21.244.0/22" );
+		?>
+		<tr><th scope="row"><?php esc_html_e( 'Proxy presets', 'wordgate' ); ?></th><td>
+			<?php foreach ( \WordGate\Firewall\ProxyDetector::presets() as $wg_pk => $wg_pv ) : ?>
+				<a class="button button-small" style="margin-right:6px" href="<?php echo esc_url( Admin::actionUrl( 'waf', array( 'op' => 'apply_proxy_preset', 'preset' => $wg_pk ) ) ); ?>"><?php echo esc_html( $wg_pv['label'] ); ?></a>
+			<?php endforeach; ?>
+			<p class="description"><?php esc_html_e( 'One-click presets fill both Client IP source and Trusted proxy IPs.', 'wordgate' ); ?></p>
+		</td></tr>
+		<?php
 		Admin::textarea( 'allowlist_ips', __( 'Allowlisted IPs', 'wordgate' ), __( 'These IPs bypass the firewall, rate limits and login lockouts entirely. One IP or CIDR per line.', 'wordgate' ) );
 		Admin::checkbox( 'rate_limit_enabled', __( 'Rate limiting', 'wordgate' ), __( 'Limit how many PHP requests a single IP can make per minute. Static files are not counted.', 'wordgate' ) );
 		Admin::number( 'rate_limit_rpm', __( 'Requests per minute', 'wordgate' ), __( 'Per IP. 240 is generous for humans; aggressive crawlers exceed it.', 'wordgate' ) );

@@ -29,6 +29,17 @@ Admin::formStart( 'settings' );
 		Admin::checkbox( 'restrict_rest_users', __( 'Hide REST API user list', 'wordgate' ), __( 'Logged-out visitors can no longer list users at /wp-json/wp/v2/users.', 'wordgate' ) );
 		Admin::checkbox( 'hide_wp_version', __( 'Hide WordPress version', 'wordgate' ) );
 		Admin::checkbox( 'disable_file_editor', __( 'Disable theme & plugin file editor', 'wordgate' ), __( 'Prevents a stolen admin session from being turned into code execution through Appearance → Theme File Editor.', 'wordgate' ) );
+		Admin::checkbox( 'block_admin_reg', __( 'Block unauthorized admin registration', 'wordgate' ), __( 'Refuses registering or promoting users to administrator unless done by a user with promote_users (or via WP-CLI).', 'wordgate' ) );
+		Admin::select(
+			'disable_app_passwords',
+			__( 'Application passwords', 'wordgate' ),
+			array(
+				'off'        => __( 'Enabled (WordPress default)', 'wordgate' ),
+				'non_admins' => __( 'Disable for non-administrators', 'wordgate' ),
+				'all'        => __( 'Disable for everyone', 'wordgate' ),
+			),
+			__( 'Note: disabling for everyone also disables remote REST diagnostics with WordGate Auditor application passwords.', 'wordgate' )
+		);
 		Admin::checkbox( 'security_headers', __( 'Security headers', 'wordgate' ), __( 'Sends X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy and (on HTTPS) HSTS.', 'wordgate' ) );
 		?>
 	</table>
