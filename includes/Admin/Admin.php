@@ -344,6 +344,15 @@ final class Admin {
 				$type = 'blocked_by_server' === $test['status'] ? 'success' : ( 'executed' === $test['status'] || 'error' === $test['status'] ? 'error' : 'warning' );
 				self::back( $type, $test['message'] );
 				// No break needed after self::back() exits.
+			case 'apply_proxy_preset':
+				$preset = isset( $_REQUEST['preset'] ) ? sanitize_key( $_REQUEST['preset'] ) : '';
+				$result = \WordGate\Firewall\ProxyDetector::applyPreset( $preset );
+				if ( true === $result ) {
+					$presets = \WordGate\Firewall\ProxyDetector::presets();
+					/* translators: %s: preset label */
+					self::back( 'success', sprintf( __( 'Applied %s IP source and trusted proxy preset.', 'wordgate' ), $presets[ $preset ]['label'] ) );
+				}
+				break;
 			default:
 				$result = new \WP_Error( 'op', 'Unknown operation' );
 		}

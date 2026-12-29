@@ -973,6 +973,24 @@ final class ScanRunner {
 				);
 			}
 		}
+
+		// Auto-detect IP source / proxy misconfiguration via loopback probe & recent event IPs.
+		$proxy_diag = \WordGate\Firewall\ProxyDetector::diagnose( true );
+		if ( 'warning' === $proxy_diag['status'] ) {
+			self::issue(
+				'proxy_misconfigured',
+				'medium',
+				__( 'Client IP / proxy detection may be misconfigured', 'wordgate' ),
+				$proxy_diag['message'] . ' ' . __( 'Review WordGate → Firewall → Client IP source and Trusted proxy IPs.', 'wordgate' ),
+				'',
+				array(
+					'code'               => $proxy_diag['code'],
+					'preset'             => $proxy_diag['preset'],
+					'recommended_source' => $proxy_diag['recommended_source'],
+				),
+				'proxy_misconfigured:' . $proxy_diag['code']
+			);
+		}
 		return true;
 	}
 
