@@ -4,7 +4,7 @@ Tags: security, firewall, malware scanner, two-factor authentication, brute forc
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.1.3
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -40,6 +40,17 @@ Create an empty file named `disable-waf` in `wp-content/wordgate/`, or run `wp w
 Set "Client IP comes from" to CF-Connecting-IP and add Cloudflare's IP ranges to "Trusted proxy IPs".
 
 == Changelog ==
+
+= 0.2.0 =
+* Firewall: added pure-PHP libinjection-style SQL tokenizer and rule 1006 (`type: sqli`) covering 1,614 SQLi payloads with 0 false positives on 513 benign samples (#2).
+* Firewall: added Ed25519-signed security feed updater with downgrade protection, atomic snapshots, WP-CLI support, and automated GitHub Actions publishing (#1).
+* Firewall: added Apache 2.2/2.4 uploads PHP execution blocking with Nginx snippet and live self-test probe (#8).
+* Scanner: added resumable cursor-paginated database content scan for posts, comments, and options (including `siteurl`/`home` tampering checks) (#3).
+* Scanner: added suspicious and hidden administrator account detection (direct DB vs `get_users()` diff, `pre_user_query` hook inspection, baseline snapshots) (#4).
+* Login: added breached & common password protection with local list and HIBP k-anonymity range API (#7).
+* Login: added per-IP and per-user password reset rate limiting with generic confirmation responses (#6).
+* Operations: added tamper alerts and WAF heartbeat monitoring (deactivation, WAF removal, kill switch, admin creation, settings changes) (#5).
+* Security: fixed 2FA pre-verification cookie/session bypass, SQL comment WAF bypass, XML-RPC multicall rule 7002, >64 KB JSON & `PATH_INFO` bypasses, `wp_die()` status codes, transient leak, Nginx data-dir exposure, `IpUtil` mapped CIDR handling, `drainLog` remainder preservation, stub cleanup, `allow_rules` validation, and atomic file restore (#37–#52).
 
 = 0.1.3 =
 * Scanner: an up-to-date free plugin is no longer flagged for vulnerability records that only have a premium-edition fix (e.g. UpdraftPlus 1.26.16).
