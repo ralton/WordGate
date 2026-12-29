@@ -8,9 +8,14 @@
 
 namespace WordGate\Hardening;
 
+use WordGate\Log\EventLog;
+use WordGate\Plugin;
 use WordGate\Settings;
 
 final class Hardening {
+
+	/** @var bool Prevents recursion when reverting unauthorized admin grants. */
+	private static $reverting = false;
 
 	public static function register() {
 		$xmlrpc = Settings::get( 'xmlrpc' );
@@ -42,11 +47,160 @@ final class Hardening {
 			add_filter( 'map_meta_cap', array( __CLASS__, 'disableFileEditor' ), 10, 2 );
 		}
 
+		if ( Settings::get( 'block_admin_reg' ) ) {
+			add_action( 'user_register', array( __CLASS__, 'blockAdminRegistration' ), 1 );
+			add_action( 'set_user_role', array( __CLASS__, 'blockAdminRoleGrant' ), 1, 3 );
+			add_action( 'add_user_role', array( __CLASS__, 'blockAdminRoleAdd' ), 1, 2 );
+		}
+
+		$app_pw = Settings::get( 'disable_app_passwords' );
+		if ( 'all' === $app_pw ) {
+			add_filter( 'wp_is_application_passwords_available', '__return_false', 999 );
+		} elseif ( 'non_admins' === $app_pw ) {
+			add_filter( 'wp_is_application_passwords_available_for_user', array( __CLASS__, 'restrictAppPasswordsForUser' ), 999, 2 );
+		}
+
 		if ( Settings::get( 'security_headers' ) ) {
 			add_action( 'send_headers', array( __CLASS__, 'securityHeaders' ) );
 			add_action( 'admin_init', array( __CLASS__, 'securityHeaders' ) );
 			add_action( 'login_init', array( __CLASS__, 'securityHeaders' ) );
 		}
+	}
+
+	/**
+	 * Pure policy check: should granting administrator privileges be refused?
+	 *
+	 * @param bool $targetIsAdmin   Whether the target account/role grants manage_options.
+	 * @param bool $actorCanPromote Whether the current actor holds promote_users.
+	 * @param bool $isCli           Whether running under WP-CLI.
+	 */
+	public static function shouldBlockAdminGrant( $targetIsAdmin, $actorCanPromote, $isCli = false ) {
+		return (bool) $targetIsAdmin && ! $actorCanPromote && ! $isCli;
+	}
+
+	/**
+	 * Pure policy check for application-password availability.
+	 *
+	 * @param string $mode         'off' | 'non_admins' | 'all'
+	 * @param bool   $userIsAdmin  Whether the target user has manage_options.
+	 */
+	public static function isAppPasswordAllowed( $mode, $userIsAdmin ) {
+		if ( 'all' === $mode ) {
+			return false;
+		}
+		if ( 'non_admins' === $mode && ! $userIsAdmin ) {
+			return false;
+		}
+		return true;
+	}
+
+	private static function roleIsAdmin( $role ) {
+		$r = get_role( (string) $role );
+		return $r && $r->has_cap( 'manage_options' );
+	}
+
+	private static function safeFallbackRole() {
+		$default = (string) get_option( 'default_role', 'subscriber' );
+		return ( '' !== $default && ! self::roleIsAdmin( $default ) ) ? $default : 'subscriber';
+	}
+
+	public static function blockAdminRegistration( $user_id ) {
+		if ( self::$reverting ) {
+			return;
+		}
+		$user = get_userdata( (int) $user_id );
+		if ( ! $user ) {
+			return;
+		}
+		$is_cli      = defined( 'WP_CLI' ) && WP_CLI;
+		$can_promote = current_user_can( 'promote_users' );
+		if ( ! self::shouldBlockAdminGrant( user_can( $user, 'manage_options' ), $can_promote, $is_cli ) ) {
+			return;
+		}
+		self::$reverting = true;
+		$safe            = self::safeFallbackRole();
+		$user->set_role( $safe );
+		self::$reverting = false;
+
+		EventLog::add(
+			'admin_reg_blocked',
+			Plugin::clientIp(),
+			array(
+				'user_login' => $user->user_login,
+				'reason'     => sprintf( 'Unauthorized administrator registration demoted to %s', $safe ),
+			),
+			'critical'
+		);
+	}
+
+	public static function blockAdminRoleGrant( $user_id, $role, $old_roles = array() ) {
+		if ( self::$reverting ) {
+			return;
+		}
+		$is_cli      = defined( 'WP_CLI' ) && WP_CLI;
+		$can_promote = current_user_can( 'promote_users' );
+		if ( ! self::shouldBlockAdminGrant( self::roleIsAdmin( $role ), $can_promote, $is_cli ) ) {
+			return;
+		}
+		$user = get_userdata( (int) $user_id );
+		if ( ! $user ) {
+			return;
+		}
+		self::$reverting = true;
+		$safe            = self::safeFallbackRole();
+		foreach ( (array) $old_roles as $old ) {
+			if ( ! self::roleIsAdmin( $old ) ) {
+				$safe = $old;
+				break;
+			}
+		}
+		$user->set_role( $safe );
+		self::$reverting = false;
+
+		EventLog::add(
+			'admin_reg_blocked',
+			Plugin::clientIp(),
+			array(
+				'user_login' => $user->user_login,
+				'reason'     => sprintf( 'Unauthorized role change to %s reverted to %s', $role, $safe ),
+			),
+			'critical'
+		);
+	}
+
+	public static function blockAdminRoleAdd( $user_id, $role ) {
+		if ( self::$reverting ) {
+			return;
+		}
+		$is_cli      = defined( 'WP_CLI' ) && WP_CLI;
+		$can_promote = current_user_can( 'promote_users' );
+		if ( ! self::shouldBlockAdminGrant( self::roleIsAdmin( $role ), $can_promote, $is_cli ) ) {
+			return;
+		}
+		$user = get_userdata( (int) $user_id );
+		if ( ! $user ) {
+			return;
+		}
+		self::$reverting = true;
+		$user->remove_role( $role );
+		self::$reverting = false;
+
+		EventLog::add(
+			'admin_reg_blocked',
+			Plugin::clientIp(),
+			array(
+				'user_login' => $user->user_login,
+				'reason'     => sprintf( 'Unauthorized addition of administrator role %s blocked', $role ),
+			),
+			'critical'
+		);
+	}
+
+	public static function restrictAppPasswordsForUser( $available, $user ) {
+		if ( ! $available || ! ( $user instanceof \WP_User ) ) {
+			return $available;
+		}
+		return self::isAppPasswordAllowed( (string) Settings::get( 'disable_app_passwords' ), user_can( $user, 'manage_options' ) );
 	}
 
 	public static function removePingbackHeader( $headers ) {

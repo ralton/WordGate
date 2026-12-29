@@ -17,9 +17,12 @@ foreach ( array( 'IpUtil', 'Request', 'Transforms', 'SqliTokenizer', 'Rule', 'Fe
 	require_once __DIR__ . '/../waf/src/' . $class . '.php';
 }
 require_once __DIR__ . '/../includes/Login/Totp.php';
+require_once __DIR__ . '/../includes/Login/TwoFactor.php';
 require_once __DIR__ . '/../includes/Login/BruteForce.php';
 require_once __DIR__ . '/../includes/Login/PasswordGuard.php';
+require_once __DIR__ . '/../includes/Hardening/Hardening.php';
 require_once __DIR__ . '/../includes/Firewall/WafInstaller.php';
+require_once __DIR__ . '/../includes/Firewall/ProxyDetector.php';
 require_once __DIR__ . '/../includes/TamperMonitor.php';
 require_once __DIR__ . '/../includes/Scanner/AdminAudit.php';
 require_once __DIR__ . '/../includes/Scanner/DatabaseAudit.php';
